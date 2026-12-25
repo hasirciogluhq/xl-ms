@@ -1,7 +1,7 @@
 // The examples of README.md; test/demo.out holds what this prints.
 from "std" import println
-from "../index" import parseDuration, formatDuration, formatDurationLong, formatDurationExact, MINUTE, HOUR
-from "../index" import parseBytes, formatBytes, formatBytesBinary, timeAgo, timeAgoShort, Language
+from "../src/index" import parseDuration, formatDuration, formatDurationLong, formatDurationExact, MINUTE, HOUR
+from "../src/index" import parseBytes, formatBytes, formatBytesBinary, timeAgo, timeAgoShort, Language
 
 @entry fn main() -> i32 {
     println("{}", parseDuration("1h 30m").unwrapOr(0))
