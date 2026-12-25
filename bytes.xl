@@ -1,0 +1,75 @@
+// Byte sizes as text: "1.2 MB" with powers of 1000, "1.2 MiB" with powers of 1024 (IEC 80000-13).
+from "std" import Option, String, toLower, equalIgnoreCase, fmtAppend
+from "number" import readNumber, times, skipBlanks, wordEnd
+
+const PREFIXES = "kMGTPE"
+
+/// `n` bytes in powers of 1000 with at most one decimal: `999 B`, `1.2 MB`, `3 GB`.
+export fn formatBytes(n: u64) -> String {
+    return scaled(n, 1000, "B")
+}
+
+/// `n` bytes in powers of 1024 with at most one decimal: `1023 B`, `1.2 MiB`, `3 GiB`.
+export fn formatBytesBinary(n: u64) -> String {
+    return scaled(n, 1024, "iB")
+}
+
+fn scaled(n: u64, base: u64, suffix: str) -> String {
+    local out = String()
+    if n < base {
+        fmtAppend(&out, "{} B", n)
+        return out
+    }
+    local unit = base
+    local at: usize = 0
+    while at + 1 < PREFIXES.len && n / unit >= base {
+        unit *= base
+        at++
+    }
+    local tenths = tenthsOf(n, unit)
+    if tenths >= base * 10 && at + 1 < PREFIXES.len {       // 999.96 kB rounds to 1 MB
+        at++
+        tenths = 10
+    }
+    fmtAppend(&out, "{}", tenths / 10)
+    if tenths % 10 != 0 { fmtAppend(&out, ".{}", tenths % 10) }
+    out.push(b' ')
+    // The binary kilo is a capital K, the decimal one is not.
+    out.push(at == 0 && base == 1024 ? b'K' : PREFIXES[at])
+    out.append(suffix)
+    return out
+}
+
+/// `n / unit` in tenths, rounded. The remainder is below 2^60, so ten times it fits.
+fn tenthsOf(n: u64, unit: u64) -> u64 {
+    return n / unit * 10 + (n % unit * 10 + unit / 2) / unit
+}
+
+/// The bytes `s` stands for: `"512"`, `"1.5 MB"` or `"10k"` (powers of 1000), `"4 KiB"` or `"4Ki"` (powers of 1024), in any
+/// case. None for anything else, and for a size that does not fit in a u64.
+export fn parseBytes(s: str) -> Option<u64> {
+    local n = readNumber(s, skipBlanks(s, 0))?
+    local name = skipBlanks(s, n.end)
+    local end = wordEnd(s, name)
+    if skipBlanks(s, end) != s.len { return Option.None }
+    local unit = unitOf(s[name..end])?
+    return times(n, unit)
+}
+
+fn unitOf(name: str) -> Option<u64> {
+    if name.len == 0 || isAny(name, "b", "byte", "bytes") { return Option.Some(1) }
+    local rest = name[1..]
+    local base: u64 = 1000
+    if equalIgnoreCase(rest, "i") || equalIgnoreCase(rest, "ib") { base = 1024 }
+    else if rest.len > 0 && !equalIgnoreCase(rest, "b") { return Option.None }
+    local unit: u64 = 1
+    for prefix in PREFIXES {
+        unit *= base
+        if toLower(name[0]) == toLower(prefix) { return Option.Some(unit) }
+    }
+    return Option.None
+}
+
+fn isAny(name: str, a: str, b: str, c: str) -> bool {
+    return equalIgnoreCase(name, a) || equalIgnoreCase(name, b) || equalIgnoreCase(name, c)
+}

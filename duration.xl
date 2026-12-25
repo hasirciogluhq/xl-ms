@@ -1,0 +1,135 @@
+// Durations in milliseconds, as text: "5m", "1.5 hours", "1h 30m".
+from "std" import Option, String, equalIgnoreCase, fmtAppend
+from "number" import readNumber, times, skipBlanks, wordEnd
+
+export const SECOND: i64 = 1000
+export const MINUTE: i64 = 60000
+export const HOUR: i64 = 3600000
+export const DAY: i64 = 86400000
+export const WEEK: i64 = 604800000
+export const MONTH: i64 = 2592000000        // 30 days
+export const YEAR: i64 = 31536000000        // 365 days
+
+const MAX: u64 = 9223372036854775807
+
+struct Unit {
+    ms: i64
+    short: str
+    long: str
+}
+
+/// The units durations are written in, the largest first.
+const UNITS: [Unit; 5] = [
+    Unit { ms: 86400000, short: "d", long: "day" },
+    Unit { ms: 3600000, short: "h", long: "hour" },
+    Unit { ms: 60000, short: "m", long: "minute" },
+    Unit { ms: 1000, short: "s", long: "second" },
+    Unit { ms: 1, short: "ms", long: "millisecond" }
+]
+
+struct Name { text: str, ms: i64 }
+
+/// Every spelling `parseDuration` knows.
+const NAMES: [Name; 37] = [
+    Name { text: "ms", ms: 1 }, Name { text: "msec", ms: 1 }, Name { text: "msecs", ms: 1 },
+    Name { text: "millisecond", ms: 1 }, Name { text: "milliseconds", ms: 1 },
+    Name { text: "s", ms: 1000 }, Name { text: "sec", ms: 1000 }, Name { text: "secs", ms: 1000 },
+    Name { text: "second", ms: 1000 }, Name { text: "seconds", ms: 1000 },
+    Name { text: "m", ms: 60000 }, Name { text: "min", ms: 60000 }, Name { text: "mins", ms: 60000 },
+    Name { text: "minute", ms: 60000 }, Name { text: "minutes", ms: 60000 },
+    Name { text: "h", ms: 3600000 }, Name { text: "hr", ms: 3600000 }, Name { text: "hrs", ms: 3600000 },
+    Name { text: "hour", ms: 3600000 }, Name { text: "hours", ms: 3600000 },
+    Name { text: "d", ms: 86400000 }, Name { text: "day", ms: 86400000 }, Name { text: "days", ms: 86400000 },
+    Name { text: "w", ms: 604800000 }, Name { text: "wk", ms: 604800000 }, Name { text: "wks", ms: 604800000 },
+    Name { text: "week", ms: 604800000 }, Name { text: "weeks", ms: 604800000 },
+    Name { text: "mo", ms: 2592000000 }, Name { text: "mos", ms: 2592000000 }, Name { text: "month", ms: 2592000000 },
+    Name { text: "months", ms: 2592000000 },
+    Name { text: "y", ms: 31536000000 }, Name { text: "yr", ms: 31536000000 }, Name { text: "yrs", ms: 31536000000 },
+    Name { text: "year", ms: 31536000000 }, Name { text: "years", ms: 31536000000 }
+]
+
+/// The milliseconds of a unit name in any case, or 0 for an unknown one.
+fn unitOf(name: str) -> i64 {
+    for known in NAMES {
+        if equalIgnoreCase(name, known.text) { return known.ms }
+    }
+    return 0
+}
+
+/// The milliseconds `s` stands for: a number with a unit (`"5m"`, `"1.5 hours"`), several of them (`"1h 30m"`), or a bare
+/// number of milliseconds (`"250"`). One sign in front counts for all of it. None for anything else, and for a duration that
+/// does not fit in an i64.
+export fn parseDuration(s: str) -> Option<i64> {
+    local at = skipBlanks(s, 0)
+    local negative = at < s.len && s[at] == b'-'
+    if negative || (at < s.len && s[at] == b'+') { at++ }
+    local total: u64 = 0
+    local parts = 0
+    do {
+        local n = readNumber(s, at)?
+        local name = skipBlanks(s, n.end)
+        at = wordEnd(s, name)
+        local bare = at == name
+        if bare && (parts > 0 || at < s.len) { return Option.None }     // only a lone number goes without a unit
+        local unit = bare ? 1 as i64 : unitOf(s[name..at])
+        if unit == 0 { return Option.None }
+        local ms = times(n, unit as u64)?
+        if ms > MAX - total { return Option.None }
+        total += ms
+        parts++
+        at = skipBlanks(s, at)
+    } while at < s.len
+    return Option.Some(negative ? -(total as i64) : total as i64)
+}
+
+/// The size of `ms` without its sign, also for the smallest i64.
+export fn magnitude(ms: i64) -> u64 {
+    return ms < 0 ? 0 as u64 - (ms as u64) : ms as u64
+}
+
+/// `ms` in its largest unit, rounded: `5m`, `2d`, `-3s`, `250ms`.
+export fn formatDuration(ms: i64) -> String {
+    local (count, at) = rounded(magnitude(ms))
+    local out = sign(ms)
+    fmtAppend(&out, "{}{}", count, UNITS[at].short)
+    return out
+}
+
+/// `formatDuration` in words: `5 minutes`, `1 day`.
+export fn formatDurationLong(ms: i64) -> String {
+    local (count, at) = rounded(magnitude(ms))
+    local out = sign(ms)
+    fmtAppend(&out, "{} {}{}", count, UNITS[at].long, count == 1 ? "" : "s")
+    return out
+}
+
+/// `ms` in full, down to the millisecond: `1h 30m`, `2d 4h 5s 20ms`. `parseDuration` reads it back.
+export fn formatDurationExact(ms: i64) -> String {
+    local out = sign(ms)
+    local rest = magnitude(ms)
+    if rest == 0 { return String("0ms") }
+    local first = true
+    for i in 0..UNITS.len {
+        local unit = UNITS[i].ms as u64
+        if rest < unit { continue }
+        if !first { out.push(b' ') }
+        first = false
+        fmtAppend(&out, "{}{}", rest / unit, UNITS[i].short)
+        rest %= unit
+    }
+    return out
+}
+
+fn sign(ms: i64) -> String {
+    return String(ms < 0 ? "-" : "")
+}
+
+/// The count and the index in UNITS that show `ms` best. What the next smaller unit would round up to a whole larger one is
+/// that one: 59.9 minutes are 1 hour, not 60 minutes.
+fn rounded(ms: u64) -> (u64, usize) {
+    for i in 0..UNITS.len - 1 {
+        local unit = UNITS[i].ms as u64
+        if ms >= unit - (UNITS[i + 1].ms as u64) / 2 { return ((ms + unit / 2) / unit, i) }
+    }
+    return (ms, UNITS.len - 1)
+}
