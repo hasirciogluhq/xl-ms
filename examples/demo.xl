@@ -1,0 +1,14 @@
+// The examples of README.md; test/demo.out holds what this prints.
+from "std" import println
+from "../index" import parseDuration, formatDuration, formatDurationLong, formatDurationExact, MINUTE, HOUR
+from "../index" import parseBytes, formatBytes, formatBytesBinary, timeAgo, timeAgoShort, Language
+
+@entry fn main() -> i32 {
+    println("{}", parseDuration("1h 30m").unwrapOr(0))
+    println("{} | {} | {}", &formatDuration(90 * MINUTE), &formatDurationLong(5 * MINUTE), &formatDurationExact(90 * MINUTE))
+    println("{} | {}", &formatBytes(1234567), &formatBytesBinary(1234567))
+    println("{}", parseBytes("1.5 MB").unwrapOr(0))
+    println("{} | {}", &timeAgo(0, 3 * MINUTE), &timeAgo(2 * HOUR, 0))
+    println("{} | {}", &timeAgo(0, 3 * MINUTE, Language.Turkish), &timeAgoShort(0, 3 * MINUTE, Language.Turkish))
+    return 0
+}

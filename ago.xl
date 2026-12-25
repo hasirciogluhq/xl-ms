@@ -1,0 +1,79 @@
+// Relative times: "3 minutes ago", "in 2 hours", "3 dakika önce".
+from "std" import String, fmtAppend, sysClockSeconds
+from "duration" import SECOND, MINUTE, HOUR, DAY, WEEK, MONTH, YEAR, magnitude
+
+/// The language `timeAgo` writes in.
+export enum Language { English, Turkish }
+
+/// What stands closer to now than this is "just now".
+const NOW: u64 = 10000
+
+struct Words {
+    ms: i64
+    short: str
+    long: str
+    turkishShort: str
+    turkish: str
+}
+
+/// The largest unit first.
+const WORDS: [Words; 7] = [
+    Words { ms: 31536000000, short: "y", long: "year", turkishShort: "yıl", turkish: "yıl" },
+    Words { ms: 2592000000, short: "mo", long: "month", turkishShort: "ay", turkish: "ay" },
+    Words { ms: 604800000, short: "w", long: "week", turkishShort: "hf", turkish: "hafta" },
+    Words { ms: 86400000, short: "d", long: "day", turkishShort: "gün", turkish: "gün" },
+    Words { ms: 3600000, short: "h", long: "hour", turkishShort: "sa", turkish: "saat" },
+    Words { ms: 60000, short: "m", long: "minute", turkishShort: "dk", turkish: "dakika" },
+    Words { ms: 1000, short: "s", long: "second", turkishShort: "sn", turkish: "saniye" }
+]
+
+/// The time now in milliseconds since 1970, to the second.
+export fn nowMs() -> i64 {
+    return sysClockSeconds() * SECOND
+}
+
+/// Where `then` lies as seen from `now`, both in milliseconds since 1970: `3 minutes ago`, `in 2 hours`, or `just now` within
+/// ten seconds. A unit that is not complete does not count: 119 seconds are `1 minute ago`.
+export fn timeAgo(then: i64, now: i64) -> String {
+    return timeAgo(then, now, Language.English)
+}
+
+/// `timeAgo` in another language: `3 dakika önce`, `2 saat sonra`, `az önce`.
+export fn timeAgo(then: i64, now: i64, language: Language) -> String {
+    return relative(then, now, language, false)
+}
+
+/// `timeAgo` with short units: `3m ago`, `in 2h`.
+export fn timeAgoShort(then: i64, now: i64) -> String {
+    return timeAgoShort(then, now, Language.English)
+}
+
+/// `timeAgoShort` in another language: `3 dk önce`, `2 sa sonra`.
+export fn timeAgoShort(then: i64, now: i64, language: Language) -> String {
+    return relative(then, now, language, true)
+}
+
+fn relative(then: i64, now: i64, language: Language, short: bool) -> String {
+    local future = then > now
+    // Taken unsigned, so the two ends of the i64 range do not overflow.
+    local away = future ? then as u64 - now as u64 : now as u64 - then as u64
+    local turkish = language == Language.Turkish
+    if away < NOW {
+        if turkish { return String(future ? "birazdan" : "az önce") }
+        return String("just now")
+    }
+    local at: usize = 0
+    while away < WORDS[at].ms as u64 { at++ }
+    local count = away / (WORDS[at].ms as u64)
+    if WORDS[at].ms == MONTH && count > 11 { count = 11 }       // days 360 to 364: twelve months are a year
+    local out = String()
+    if turkish {
+        fmtAppend(&out, "{} {} {}", count, short ? WORDS[at].turkishShort : WORDS[at].turkish, future ? "sonra" : "önce")
+        return out
+    }
+    if future { out.append("in ") }
+    if short { fmtAppend(&out, "{}{}", count, WORDS[at].short) }
+    else { fmtAppend(&out, "{} {}{}", count, WORDS[at].long, count == 1 ? "" : "s") }
+    if !future { out.append(" ago") }
+    return out
+}

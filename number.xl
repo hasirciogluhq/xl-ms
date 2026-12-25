@@ -1,0 +1,54 @@
+// The number at the start of "1.5h" or "20 MB", shared by the duration and byte size parsers.
+from "std" import Option, isDigit, isAlpha, isBlank, round
+
+/// `whole` plus `fraction` (0 up to 1), and where the text goes on after it.
+export struct Number {
+    whole: u64
+    fraction: f64
+    end: usize
+}
+
+/// Reads digits with an optional fraction (`12`, `1.5`, `.5`) at `s[at..]`; None without a digit, or past the range of u64.
+export fn readNumber(s: str, at: usize) -> Option<Number> {
+    local n = Number { whole: 0, fraction: 0.0, end: at }
+    local digits = 0
+    while n.end < s.len && isDigit(s[n.end]) {
+        local digit = (s[n.end] - b'0') as u64
+        if n.whole > (~(0 as u64) - digit) / 10 { return Option.None }
+        n.whole = n.whole * 10 + digit
+        n.end++
+        digits++
+    }
+    if n.end < s.len && s[n.end] == b'.' {
+        n.end++
+        local place = 0.1
+        while n.end < s.len && isDigit(s[n.end]) {
+            n.fraction += (s[n.end] - b'0') as f64 * place
+            place /= 10.0
+            n.end++
+            digits++
+        }
+    }
+    if digits == 0 { return Option.None }
+    return Option.Some(n)
+}
+
+/// `n` times `unit`, rounded to the nearest integer; None when it does not fit in a u64.
+export fn times(n: Number, unit: u64) -> Option<u64> {
+    local max = ~(0 as u64)
+    local part = round(n.fraction * (unit as f64)) as u64
+    if n.whole > (max - part) / unit { return Option.None }
+    return Option.Some(n.whole * unit + part)
+}
+
+/// The first position at or after `at` that is no space or tab.
+export fn skipBlanks(s: str, at: usize) -> usize {
+    while at < s.len && isBlank(s[at]) { at++ }
+    return at
+}
+
+/// The end of the ASCII letters that start at `at`.
+export fn wordEnd(s: str, at: usize) -> usize {
+    while at < s.len && isAlpha(s[at]) { at++ }
+    return at
+}
