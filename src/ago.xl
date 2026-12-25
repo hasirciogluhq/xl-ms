@@ -1,5 +1,5 @@
 // Relative times: "3 minutes ago", "in 2 hours", "3 dakika önce".
-from "std" import String, fmtAppend, sysClockSeconds
+from "std" import String, assert, fmtAppend, sysClockSeconds
 from "duration" import SECOND, MINUTE, HOUR, DAY, WEEK, MONTH, YEAR, magnitude
 
 /// The language `timeAgo` writes in.
@@ -76,4 +76,41 @@ fn relative(then: i64, now: i64, language: Language, short: bool) -> String {
     else { fmtAppend(&out, "{} {}{}", count, WORDS[at].long, count == 1 ? "" : "s") }
     if !future { out.append(" ago") }
     return out
+}
+
+const TODAY: i64 = 1782000000000
+const LARGEST: i64 = 9223372036854775807
+
+fn same(got: String, want: str) {
+    assert!(got.asStr() == want)
+}
+
+@test fn past() {
+    same(timeAgo(TODAY, TODAY), "just now")
+    same(timeAgo(TODAY - 9999, TODAY), "just now")
+    same(timeAgo(TODAY - 10 * SECOND, TODAY), "10 seconds ago")
+    same(timeAgo(TODAY - 119 * SECOND, TODAY), "1 minute ago")
+    same(timeAgo(TODAY - 3 * MINUTE, TODAY), "3 minutes ago")
+    same(timeAgo(TODAY - DAY, TODAY), "1 day ago")
+    same(timeAgo(TODAY - 2 * WEEK, TODAY), "2 weeks ago")
+    same(timeAgo(TODAY - 45 * DAY, TODAY), "1 month ago")
+    same(timeAgo(TODAY - 364 * DAY, TODAY), "11 months ago")
+    same(timeAgo(TODAY - YEAR, TODAY), "1 year ago")
+    same(timeAgo(-LARGEST, LARGEST), "584942417 years ago")
+}
+
+@test fn future() {
+    same(timeAgo(TODAY + 5 * SECOND, TODAY), "just now")
+    same(timeAgo(TODAY + 2 * HOUR, TODAY), "in 2 hours")
+    same(timeAgoShort(TODAY + 2 * HOUR, TODAY), "in 2h")
+    same(timeAgoShort(TODAY - 3 * MINUTE, TODAY), "3m ago")
+}
+
+@test fn turkish() {
+    same(timeAgo(TODAY, TODAY, Language.Turkish), "az önce")
+    same(timeAgo(TODAY + 1, TODAY, Language.Turkish), "birazdan")
+    same(timeAgo(TODAY - 3 * MINUTE, TODAY, Language.Turkish), "3 dakika önce")
+    same(timeAgo(TODAY + 2 * HOUR, TODAY, Language.Turkish), "2 saat sonra")
+    same(timeAgoShort(TODAY - 3 * MINUTE, TODAY, Language.Turkish), "3 dk önce")
+    same(timeAgoShort(TODAY - 2 * YEAR, TODAY, Language.Turkish), "2 yıl önce")
 }

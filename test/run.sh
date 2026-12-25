@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and runs every test/*.test.xl, then compares what each examples/*.xl prints with test/<name>.out.
+# Runs the inline tests of src/, then compares what each examples/*.xl prints with test/<name>.out.
 #   test/run.sh [xlc] [stdlib dir]        (defaults: $XLC, else `xlc` on PATH; $XLANG_STD)
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -11,11 +11,17 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 exe=; case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) exe=.exe ;; esac
 pass=0; fail=0
-build() { "$xlc" "$1" -M "std=$std" --import std -DfeatureDefaultAllocator=true -o "$2"; }
+build() { "$xlc" "$@" -M "std=$std" --import std -DfeatureDefaultAllocator=true; }
 
-for src in "$root"/test/*.test.xl "$root"/examples/*.xl; do
+if build --test "$root/src/index.xl" -o "$work/tests$exe" && "$work/tests$exe"; then
+  echo "ok   [tests]"; pass=$((pass + 1))
+else
+  echo "FAIL [tests]"; fail=$((fail + 1))
+fi
+
+for src in "$root"/examples/*.xl; do
   name=$(basename "$src" .xl)
-  if ! build "$src" "$work/$name$exe" 2>"$work/$name.err"; then
+  if ! build "$src" -o "$work/$name$exe" 2>"$work/$name.err"; then
     echo "FAIL [$name] build"; cat "$work/$name.err"; fail=$((fail + 1)); continue
   fi
   out=$("$work/$name$exe" 2>&1); code=$?

@@ -1,5 +1,5 @@
 // Durations in milliseconds, as text: "5m", "1.5 hours", "1h 30m".
-from "std" import Option, String, equalIgnoreCase, fmtAppend
+from "std" import Option, String, assert, equalIgnoreCase, fmtAppend
 from "number" import readNumber, times, skipBlanks, wordEnd
 
 export const SECOND: i64 = 1000
@@ -132,4 +132,91 @@ fn rounded(ms: u64) -> (u64, usize) {
         if ms >= unit - (UNITS[i + 1].ms as u64) / 2 { return ((ms + unit / 2) / unit, i) }
     }
     return (ms, UNITS.len - 1)
+}
+
+const LARGEST: i64 = 9223372036854775807
+
+fn reads(s: str, want: i64) {
+    assert!(parseDuration(s).expect(s) == want)
+}
+
+fn refuses(s: str) {
+    local got = parseDuration(s)
+    if got.isSome() { assert!(s == "refused") }
+}
+
+fn same(got: String, want: str) {
+    assert!(got.asStr() == want)
+}
+
+@test fn parsing() {
+    reads("250", 250)
+    reads("0", 0)
+    reads("5m", 5 * MINUTE)
+    reads("1.5h", 90 * MINUTE)
+    reads(".5s", 500)
+    reads("0.001s", 1)
+    reads("2 days", 2 * DAY)
+    reads("1 Hour", HOUR)
+    reads("20MS", 20)
+    reads("1h 30m", 90 * MINUTE)
+    reads("1h30m5s", 90 * MINUTE + 5 * SECOND)
+    reads("  1 w  2 d ", WEEK + 2 * DAY)
+    reads("3mo", 3 * MONTH)
+    reads("1y", YEAR)
+    reads("-3s", -3 * SECOND)
+    reads("+3s", 3 * SECOND)
+    reads("-1h 30m", -90 * MINUTE)
+    reads("9223372036854775807", LARGEST)
+}
+
+@test fn refusing() {
+    refuses("")
+    refuses("  ")
+    refuses("-")
+    refuses("h")
+    refuses(".")
+    refuses("5 parsecs")
+    refuses("5m 3")
+    refuses("5 3m")
+    refuses("1h, 30m")
+    refuses("--5m")
+    refuses("5m!")
+    refuses("9223372036854775808")
+    refuses("18446744073709551616")
+    refuses("300000000y")
+}
+
+@test fn short() {
+    same(formatDuration(0), "0ms")
+    same(formatDuration(250), "250ms")
+    same(formatDuration(999), "999ms")
+    same(formatDuration(SECOND), "1s")
+    same(formatDuration(1499), "1s")
+    same(formatDuration(1500), "2s")
+    same(formatDuration(59499), "59s")
+    same(formatDuration(59500), "1m")
+    same(formatDuration(5 * MINUTE), "5m")
+    same(formatDuration(HOUR - 1), "1h")
+    same(formatDuration(36 * HOUR), "2d")
+    same(formatDuration(-3 * SECOND), "-3s")
+    same(formatDuration(-LARGEST - 1), "-106751991167d")
+}
+
+@test fn long() {
+    same(formatDurationLong(MINUTE), "1 minute")
+    same(formatDurationLong(5 * MINUTE), "5 minutes")
+    same(formatDurationLong(0), "0 milliseconds")
+    same(formatDurationLong(-DAY), "-1 day")
+}
+
+@test fn exact() {
+    same(formatDurationExact(0), "0ms")
+    same(formatDurationExact(90 * MINUTE), "1h 30m")
+    same(formatDurationExact(2 * DAY + 4 * HOUR + 5 * SECOND + 20), "2d 4h 5s 20ms")
+    same(formatDurationExact(-61 * SECOND), "-1m 1s")
+    for local ms: i64 = 1; ms < LARGEST / 7; ms *= 7 {
+        local text = formatDurationExact(-ms)
+        reads(text.asStr(), -ms)
+    }
 }
